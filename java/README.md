@@ -1,0 +1,245 @@
+# Java MCP Client
+
+A standalone Java implementation demonstrating how to use the MCP "chat" tool with manual HTTP/JSON-RPC communication.
+
+## Prerequisites
+
+- Java 17 or higher
+- Gradle 7.0 or higher
+- A running MCP server with the "chat" tool
+
+## Installation
+
+Build the project using Gradle:
+
+```bash
+gradle build
+```
+
+## Dependencies
+
+- **Gson 2.11.0** - JSON processing
+
+**Note:** This implementation uses standard Java with manual MCP JSON-RPC protocol handling. This approach is more transparent than using a high-level SDK and shows exactly what happens under the hood.
+
+## Usage
+
+### Basic Usage
+
+Run with default local Llama model:
+
+```bash
+gradle run --args="--model llama"
+```
+
+### Using Cloud AI Models
+
+```bash
+# Anthropic Claude
+gradle run --args="--model anthropic"
+
+# OpenAI GPT
+gradle run --args="--model openai"
+
+# Google Gemini
+gradle run --args="--model gemini"
+```
+
+### List Available Tools
+
+```bash
+gradle run --args="--list-tools"
+```
+
+### Custom MCP Server URL
+
+```bash
+gradle run --args="--model llama --mcp-url https://your-server.com"
+```
+
+### Debug Mode
+
+Show sensitive data like API keys in output (for troubleshooting):
+
+```bash
+gradle run --args="--model anthropic --debug"
+```
+
+## Command-Line Options
+
+- `--mcp-url <url>`: MCP server URL (default: http://localhost:8085)
+- `--model <model>`: AI model to use (llama, anthropic, openai, gemini)
+- `--namespace <ns>`: Kubernetes namespace for scoped queries
+- `--list-tools`: List all available MCP tools
+- `--debug`: Enable debug mode (shows sensitive data like API keys)
+- `--help`: Show help message
+
+## Implementation Notes
+
+This implementation demonstrates MCP integration using standard Java libraries:
+- Uses standard **Java HttpURLConnection** for HTTP requests
+- **Gson 2.11.0** for JSON processing and serialization
+- Manual MCP JSON-RPC protocol handling
+- **Header-based session management** using `Mcp-Session-Id` header
+- **SSE (Server-Sent Events) response parsing** with multi-event support
+- Built with Gradle for modern Java dependency management
+
+### Session Management
+
+This implementation uses the **`Mcp-Session-Id` header** (not cookies!) for session management:
+
+1. **Initialize session**: Send `initialize` JSON-RPC request to `/mcp` endpoint
+2. **Capture session ID**: Server returns session ID in `Mcp-Session-Id` response header
+3. **Use session ID**: Send session ID in `Mcp-Session-Id` request header for all subsequent requests
+
+This header-based approach works better than cookies for serverless architectures, load balancers, and proxies.
+
+### SSE Response Parsing
+
+The implementation includes robust SSE (Server-Sent Events) parsing that handles:
+- **Comment lines**: Lines starting with `:` (e.g., `: ping - timestamp`)
+- **Multiple events**: `ping` events for keepalive, `message` events for data
+- **Event tracking**: Only captures data from `message` events
+- **Last message**: Returns the final message event's data
+
+This is especially important when using cloud AI models (Anthropic, OpenAI, Gemini) which stream responses with multiple SSE events.
+
+### Why Manual HTTP Instead of SDK?
+
+This manual HTTP approach:
+- Is more transparent and easier to understand
+- Shows exactly how MCP protocol works
+- Demonstrates session management explicitly
+- Works with plain Java (no Kotlin required)
+- Easier to debug and troubleshoot
+
+Compare with the Python FastMCP implementation to see what the library abstracts away!
+
+## Features
+
+- **Manual MCP Protocol**: Full control over JSON-RPC communication
+- **Explicit Session Management**: Shows how `Mcp-Session-Id` header works
+- **Robust SSE Parsing**: Handles all SSE event types and comment lines
+- **Secure API Key Handling**:
+  - Hidden input (no echo to terminal)
+  - Masked in console output by default
+  - Use `--debug` to show for troubleshooting
+- **Multiple AI Models**: Supports local (Llama) and cloud models
+- **Interactive Interface**: Choose from sample queries or enter custom questions
+
+## Building
+
+### Standard Build
+
+```bash
+gradle build
+```
+
+### Clean Build
+
+```bash
+gradle clean build
+```
+
+### Run Directly
+
+```bash
+gradle run --args="--model llama"
+```
+
+### Create JAR
+
+```bash
+gradle jar
+```
+
+## Example Session
+
+```bash
+$ gradle run --args="--model llama"
+
+================================================================================
+MCP Chat Tool Client (Java)
+================================================================================
+MCP Server: http://localhost:8085
+================================================================================
+
+================================================================================
+Testing MCP Server Health
+================================================================================
+Server Status: healthy
+   Service: observability-mcp-server
+   Transport: http
+   MCP Endpoint: /mcp
+Session initialized successfully
+Session ID: d99aaf28dc13443cbf5d256243776c13
+
+================================================================================
+Chat with Local Llama Model
+================================================================================
+
+Select a query to test:
+  1. What is the current CPU usage in the cluster?
+  2. Any alerts firing?
+  ...
+
+Enter your choice (1-8): 1
+
+================================================================================
+Calling tool: chat
+Arguments: {
+  "model_name": "meta-llama/Llama-3.2-3B-Instruct",
+  "message": "What is the current CPU usage in the cluster?",
+  "api_key": "***REDACTED***"
+}
+================================================================================
+
+Chat Response:
+   Model: meta-llama/Llama-3.2-3B-Instruct
+   Iterations: 3
+   Timestamp: 2025-11-22T19:00:00.123456
+...
+```
+
+## Troubleshooting
+
+### Build Failures
+Ensure you have Java 17+ and Gradle 7.0+:
+```bash
+java -version
+gradle --version
+```
+
+### Connection Refused
+Ensure your MCP server is running:
+```bash
+curl http://localhost:8085/health
+```
+
+### Session ID Issues
+Use `--debug` to see session management in action:
+```bash
+gradle run --args="--list-tools --debug"
+```
+
+### SSE Parsing Errors
+The implementation now handles:
+- Comment lines (`: ping - timestamp`)
+- Multiple event types (`ping`, `message`)
+- Only captures data from `message` events
+
+If you still see parsing errors, use `--debug` to see raw responses.
+
+## Key Learnings
+
+1. **Not cookies**: MCP uses custom `Mcp-Session-Id` header, not HTTP cookies
+2. **Stateless-friendly**: Header-based sessions work better with modern architectures
+3. **SSE complexity**: Server responses include multiple event types that must be handled
+4. **Server-side sessions**: The MCP server manages session state
+5. **Client responsibility**: Client must capture and send session ID in every request
+
+## See Also
+
+- [Main README](../README.md) - Overview of all implementations
+- [Python README](../python/README.md) - FastMCP high-level library
+- [Go README](../go/README.md) - Go implementation with standard libraries

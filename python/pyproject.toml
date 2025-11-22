@@ -1,0 +1,17 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "chatbots-ex"
+version = "0.1.0"
+description = "Standalone MCP Client Example for Chatbots"
+requires-python = ">=3.11"
+
+dependencies = [
+    "fastmcp>=2.11",
+    "requests>=2.32.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
