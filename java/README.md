@@ -36,7 +36,11 @@ gradle build
 - Easier to debug and troubleshoot
 
 **Why not use the official SDK?**
-The official MCP Java SDK (`io.modelcontextprotocol.sdk:mcp`) only supports **SSE mode** (persistent bidirectional SSE connections), which is deprecated. Since HTTP mode is the current standard, this manual implementation is more practical for real-world use.
+The official MCP Java SDK (`io.modelcontextprotocol.sdk:mcp`) documentation mentions `HttpClientStreamableHttpTransport` which would work with HTTP mode, but this transport is **not available in version 0.10.0** (the latest version as of this writing). The SDK only provides:
+- `HttpClientSseClientTransport` - requires deprecated SSE mode
+- `StdioClientTransport` - for in-process communication
+
+Since HTTP mode is the current standard and the Streamable-HTTP transport isn't available yet, this manual implementation is more practical for real-world use. Once the SDK adds Streamable-HTTP transport support, we can migrate to it.
 
 ## Usage
 
