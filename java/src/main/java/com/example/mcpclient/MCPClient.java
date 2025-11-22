@@ -19,17 +19,33 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Scanner;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.config.Configurator;
+
 /**
  * Standalone Java MCP Client.
  *
  * Note: This implementation uses manual HTTP/JSON-RPC handling.
- * The official Java MCP SDK (io.modelcontextprotocol.sdk:mcp) is available
- * but is written in Kotlin and requires more complex setup for pure Java projects.
- *
- * For production use with Spring Boot, consider using the official SDK.
+ * 
+ * Why not use the official SDK?
+ * - The official MCP Java SDK (io.modelcontextprotocol.sdk:mcp) only supports
+ *   SSE mode (persistent bidirectional SSE connections)
+ * - SSE mode is deprecated in favor of HTTP mode (request/response pattern)
+ * - HTTP mode is the current standard and what most MCP servers use by default
+ * - This manual implementation works with the standard HTTP mode, making it
+ *   more practical for real-world use
+ * 
+ * This approach:
+ * - Works with HTTP mode (current standard, not deprecated SSE mode)
+ * - Is transparent and shows exactly how MCP protocol works
+ * - Uses plain Java (no Kotlin dependencies)
+ * - Easier to debug and troubleshoot
  */
 public class MCPClient {
 
+    private static final Logger logger = LogManager.getLogger(MCPClient.class);
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     // Session ID for MCP requests (sent via Mcp-Session-Id header)
@@ -122,6 +138,9 @@ public class MCPClient {
                     break;
                 case "--debug":
                     debugMode = true;
+                    // Set logger level to DEBUG when debug mode is enabled
+                    Configurator.setLevel(logger.getName(), Level.DEBUG);
+                    logger.debug("Debug mode enabled");
                     break;
                 case "--help":
                     printHelp();
@@ -134,7 +153,7 @@ public class MCPClient {
 
         // Health check
         if (!testHealthCheck(mcpUrl)) {
-            System.out.println("\nServer health check failed. Exiting.");
+            logger.error("Server health check failed. Exiting.");
             System.exit(1);
         }
 
@@ -142,7 +161,7 @@ public class MCPClient {
         try {
             initializeSession(mcpUrl);
         } catch (IOException e) {
-            System.out.println("Failed to initialize session: " + e.getMessage());
+            logger.error("Failed to initialize session: {}", e.getMessage(), e);
             System.exit(1);
         }
 
@@ -158,17 +177,18 @@ public class MCPClient {
     }
 
     private static void printBanner(String mcpUrl, String namespace) {
-        System.out.println("\n" + "=".repeat(80));
-        System.out.println("MCP Chat Tool Client (Java)");
-        System.out.println("=".repeat(80));
-        System.out.println("MCP Server: " + mcpUrl);
+        logger.info("=".repeat(80));
+        logger.info("MCP Chat Tool Client (Java)");
+        logger.info("=".repeat(80));
+        logger.info("MCP Server: {}", mcpUrl);
         if (namespace != null) {
-            System.out.println("Namespace: " + namespace);
+            logger.info("Namespace: {}", namespace);
         }
-        System.out.println("=".repeat(80));
+        logger.info("=".repeat(80));
     }
 
     private static void printHelp() {
+        // Help message goes to stdout for user visibility
         System.out.println("Usage: gradle run --args=\"[OPTIONS]\"");
         System.out.println("\nOptions:");
         System.out.println("  --mcp-url <url>      MCP server URL (default: http://localhost:8085)");
@@ -180,30 +200,30 @@ public class MCPClient {
     }
 
     private static boolean testHealthCheck(String mcpUrl) {
-        System.out.println("\n" + "=".repeat(80));
-        System.out.println("Testing MCP Server Health");
-        System.out.println("=".repeat(80));
+        logger.info("=".repeat(80));
+        logger.info("Testing MCP Server Health");
+        logger.info("=".repeat(80));
 
         try {
             String response = httpGet(mcpUrl + "/health");
             JsonObject health = GSON.fromJson(response, JsonObject.class);
 
-            System.out.println("Server Status: " + health.get("status").getAsString());
-            System.out.println("   Service: " + health.get("service").getAsString());
-            System.out.println("   Transport: " + health.get("transport_protocol").getAsString());
-            System.out.println("   MCP Endpoint: " + health.get("mcp_endpoint").getAsString());
+            logger.info("Server Status: {}", health.get("status").getAsString());
+            logger.info("   Service: {}", health.get("service").getAsString());
+            logger.info("   Transport: {}", health.get("transport_protocol").getAsString());
+            logger.info("   MCP Endpoint: {}", health.get("mcp_endpoint").getAsString());
 
             return "healthy".equals(health.get("status").getAsString());
         } catch (Exception e) {
-            System.out.println("Health check failed: " + e.getMessage());
+            logger.error("Health check failed: {}", e.getMessage(), e);
             return false;
         }
     }
 
     private static void initializeSession(String mcpUrl) throws IOException {
-        System.out.println("\n" + "=".repeat(80));
-        System.out.println("Initializing MCP Session");
-        System.out.println("=".repeat(80));
+        logger.info("=".repeat(80));
+        logger.info("Initializing MCP Session");
+        logger.info("=".repeat(80));
 
         JsonObject clientInfo = new JsonObject();
         clientInfo.addProperty("name", "mcp-java-client");
@@ -224,17 +244,17 @@ public class MCPClient {
         sessionId = httpPostWithSessionCapture(mcpUrl + "/mcp", request.toString());
 
         if (sessionId != null && !sessionId.isEmpty()) {
-            System.out.println("Session initialized successfully");
-            System.out.println("Session ID: " + sessionId);
+            logger.info("Session initialized successfully");
+            logger.debug("Session ID: {}", sessionId);
         } else {
             throw new IOException("Failed to obtain session ID from server");
         }
     }
 
     private static boolean testListTools(String mcpUrl) {
-        System.out.println("\n" + "=".repeat(80));
-        System.out.println("Listing Available MCP Tools");
-        System.out.println("=".repeat(80));
+        logger.info("=".repeat(80));
+        logger.info("Listing Available MCP Tools");
+        logger.info("=".repeat(80));
 
         try {
             JsonObject request = new JsonObject();
@@ -247,26 +267,25 @@ public class MCPClient {
 
             if (result.has("result") && result.get("result").getAsJsonObject().has("tools")) {
                 JsonArray tools = result.get("result").getAsJsonObject().get("tools").getAsJsonArray();
-                System.out.println("Found " + tools.size() + " tools:");
+                logger.info("Found {} tools:", tools.size());
 
                 boolean chatFound = false;
                 for (JsonElement tool : tools) {
                     String toolName = tool.getAsJsonObject().get("name").getAsString();
-                    System.out.println("  - " + toolName);
+                    logger.info("  - {}", toolName);
                     if ("chat".equals(toolName)) {
                         chatFound = true;
                     }
                 }
 
                 if (!chatFound) {
-                    System.out.println("\n'chat' tool NOT found in available tools");
+                    logger.warn("'chat' tool NOT found in available tools");
                 }
                 return chatFound;
             }
             return false;
         } catch (Exception e) {
-            System.out.println("Error listing tools: " + e.getMessage());
-            e.printStackTrace();
+            logger.error("Error listing tools: {}", e.getMessage(), e);
             return false;
         }
     }
@@ -274,20 +293,20 @@ public class MCPClient {
     private static boolean testChatWithModel(String mcpUrl, String modelKey, String namespace) {
         ModelConfig config = MODEL_CONFIGS.get(modelKey);
         if (config == null) {
-            System.out.println("Unknown model key: " + modelKey);
+            logger.error("Unknown model key: {}", modelKey);
             return false;
         }
 
-        System.out.println("\n" + "=".repeat(80));
-        System.out.println("Chat with " + config.displayName);
-        System.out.println("=".repeat(80));
+        logger.info("=".repeat(80));
+        logger.info("Chat with {}", config.displayName);
+        logger.info("=".repeat(80));
 
         // Get API key if required
         String apiKey = null;
         if (config.requiresApiKey) {
             apiKey = getApiKey(config.apiKeyProvider);
             if (apiKey == null || apiKey.trim().isEmpty()) {
-                System.out.println("API key cannot be empty.");
+                logger.error("API key cannot be empty.");
                 return false;
             }
         }
@@ -320,7 +339,7 @@ public class MCPClient {
     private static String selectQuery() {
         Scanner scanner = new Scanner(System.in);
 
-        System.out.println("\n" + "=".repeat(80));
+        System.out.println("=".repeat(80));
         System.out.println("Select a query to test:");
         System.out.println("=".repeat(80));
 
@@ -361,18 +380,45 @@ public class MCPClient {
     private static String getApiKey(String provider) {
         Console console = System.console();
         if (console == null) {
-            System.out.print("Enter " + provider + " API key: ");
+            // When running through Gradle or IDE, System.console() may be null
+            // Try to hide input using terminal control sequences (Unix/Mac)
+            try {
+                // Disable echo for password input (Unix/Mac)
+                String os = System.getProperty("os.name").toLowerCase();
+                if (os.contains("nix") || os.contains("nux") || os.contains("mac")) {
+                    Runtime.getRuntime().exec("stty -echo").waitFor();
+                }
+            } catch (Exception e) {
+                // If stty fails, continue with visible input
+                logger.warn("Cannot hide API key input. Consider running directly with 'java -jar' instead of 'gradle run'");
+            }
+            
+            System.out.print("Enter " + provider + " API key (input hidden): ");
             Scanner scanner = new Scanner(System.in);
-            return scanner.nextLine();
+            String apiKey = scanner.nextLine();
+            
+            // Re-enable echo
+            try {
+                String os = System.getProperty("os.name").toLowerCase();
+                if (os.contains("nix") || os.contains("nux") || os.contains("mac")) {
+                    Runtime.getRuntime().exec("stty echo").waitFor();
+                }
+            } catch (Exception e) {
+                // Ignore
+            }
+            
+            System.out.println(); // Add newline after input
+            return apiKey;
         } else {
+            // Use Console.readPassword() which properly hides input
             char[] password = console.readPassword("Enter " + provider + " API key (input hidden): ");
             return new String(password);
         }
     }
 
     private static JsonObject callMCPTool(String mcpUrl, String toolName, Map<String, Object> arguments) {
-        System.out.println("\n" + "=".repeat(80));
-        System.out.println("Calling tool: " + toolName);
+        logger.info("=".repeat(80));
+        logger.info("Calling tool: {}", toolName);
 
         // Mask API key in output unless debug mode is enabled
         Map<String, Object> displayArgs = new HashMap<>(arguments);
@@ -380,8 +426,8 @@ public class MCPClient {
             displayArgs.put("api_key", "***REDACTED***");
         }
 
-        System.out.println("Arguments: " + GSON.toJson(displayArgs));
-        System.out.println("=".repeat(80) + "\n");
+        logger.info("Arguments: {}", GSON.toJson(displayArgs));
+        logger.info("=".repeat(80) + "\n");
 
         try {
             JsonObject request = new JsonObject();
@@ -394,9 +440,9 @@ public class MCPClient {
             params.add("arguments", GSON.toJsonTree(arguments));
             request.add("params", params);
 
-            System.out.println("DEBUG: Sending JSON-RPC request:");
-            System.out.println(GSON.toJson(request));
-            System.out.println();
+            if (debugMode) {
+                logger.debug("Sending JSON-RPC request: {}", GSON.toJson(request));
+            }
 
             String response = httpPost(mcpUrl + "/mcp", request.toString());
             JsonObject result = GSON.fromJson(response, JsonObject.class);
@@ -414,8 +460,7 @@ public class MCPClient {
 
             return result;
         } catch (Exception e) {
-            System.out.println("Error calling tool: " + e.getMessage());
-            e.printStackTrace();
+            logger.error("Error calling tool: {}", e.getMessage(), e);
             JsonObject error = new JsonObject();
             error.addProperty("error", e.getMessage());
             return error;
@@ -424,29 +469,32 @@ public class MCPClient {
 
     private static void printChatResult(JsonObject result) {
         if (result == null) {
-            System.out.println("\nNo result received");
+            logger.warn("No result received");
             return;
         }
 
         if (result.has("error")) {
-            System.out.println("\nError: " + result.get("error").getAsString());
+            logger.error("Error: {}", result.get("error").getAsString());
             if (result.has("progress_log")) {
-                System.out.println("\nProgress Log:");
+                logger.info("Progress Log:");
                 JsonArray logs = result.get("progress_log").getAsJsonArray();
                 for (JsonElement log : logs) {
                     JsonObject entry = log.getAsJsonObject();
-                    System.out.println("  [" + entry.get("timestamp").getAsString() + "] " +
-                                     entry.get("message").getAsString());
+                    logger.info("  [{}] {}", 
+                        entry.get("timestamp").getAsString(),
+                        entry.get("message").getAsString());
                 }
             }
             return;
         }
 
-        System.out.println("\nChat Response:");
-        System.out.println("   Model: " + result.get("model").getAsString());
-        System.out.println("   Iterations: " + result.get("iterations").getAsInt());
-        System.out.println("   Timestamp: " + result.get("timestamp").getAsString());
+        // User-facing output - keep as System.out for console visibility
+        logger.info("\nChat Response:");
+        logger.info("   Model: {}", result.get("model").getAsString());
+        logger.info("   Iterations: {}", result.get("iterations").getAsInt());
+        logger.info("   Timestamp: {}", result.get("timestamp").getAsString());
 
+        // Print response to console for user visibility
         System.out.println("\nResponse:");
         System.out.println("-".repeat(80));
         System.out.println(result.get("response").getAsString());
@@ -455,12 +503,14 @@ public class MCPClient {
         if (result.has("progress_log")) {
             JsonArray logs = result.get("progress_log").getAsJsonArray();
             if (logs.size() > 0) {
-                System.out.println("\nProgress Log (" + logs.size() + " entries):");
+                logger.info("\nProgress Log ({} entries):", logs.size());
                 int i = 1;
                 for (JsonElement log : logs) {
                     JsonObject entry = log.getAsJsonObject();
-                    System.out.println("  " + i++ + ". [" + entry.get("timestamp").getAsString() + "] " +
-                                     entry.get("message").getAsString());
+                    logger.info("  {}. [{}] {}", 
+                        i++,
+                        entry.get("timestamp").getAsString(),
+                        entry.get("message").getAsString());
                 }
             }
         }
@@ -500,7 +550,9 @@ public class MCPClient {
 
         // Capture session ID from Mcp-Session-Id header
         String capturedSessionId = conn.getHeaderField("Mcp-Session-Id");
-        System.out.println("DEBUG: Mcp-Session-Id header: " + capturedSessionId);
+        if (debugMode) {
+            logger.debug("Mcp-Session-Id header: {}", capturedSessionId);
+        }
 
         if (responseCode != 200) {
             String errorBody = "";
@@ -533,7 +585,9 @@ public class MCPClient {
         // Send session ID if we have one
         if (sessionId != null && !sessionId.isEmpty()) {
             conn.setRequestProperty("Mcp-Session-Id", sessionId);
-            System.out.println("DEBUG: Sending Mcp-Session-Id: " + sessionId);
+            if (debugMode) {
+                logger.debug("Sending Mcp-Session-Id: {}", sessionId);
+            }
         }
 
         conn.setDoOutput(true);

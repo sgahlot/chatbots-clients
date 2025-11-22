@@ -2,11 +2,17 @@
 
 A standalone Java implementation demonstrating how to use the MCP "chat" tool with manual HTTP/JSON-RPC communication.
 
+**Note**: This implementation uses manual HTTP/JSON-RPC handling instead of the official SDK because:
+- The official MCP Java SDK (`io.modelcontextprotocol.sdk:mcp`) only supports **SSE mode** (persistent bidirectional SSE connections)
+- **SSE mode is deprecated** in favor of HTTP mode (request/response pattern)
+- HTTP mode is the **current standard** and what most MCP servers use by default
+- This manual implementation works with the standard HTTP mode, making it more practical for real-world use
+
 ## Prerequisites
 
 - Java 17 or higher
 - Gradle 7.0 or higher
-- A running MCP server with the "chat" tool
+- A running MCP server with the "chat" tool (works with default HTTP mode)
 
 ## Installation
 
@@ -19,18 +25,44 @@ gradle build
 ## Dependencies
 
 - **Gson 2.11.0** - JSON processing
+- **Log4j2 2.23.1** - Logging framework (replaces System.out.println with proper logging)
 
-**Note:** This implementation uses standard Java with manual MCP JSON-RPC protocol handling. This approach is more transparent than using a high-level SDK and shows exactly what happens under the hood.
+**Note:** This implementation uses standard Java with manual MCP JSON-RPC protocol handling. This approach:
+- Works with the **current HTTP mode** (request/response pattern) - the standard for MCP servers
+- Is more transparent and easier to understand
+- Shows exactly how MCP protocol works under the hood
+- Demonstrates session management explicitly
+- Works with plain Java (no Kotlin required)
+- Easier to debug and troubleshoot
+
+**Why not use the official SDK?**
+The official MCP Java SDK (`io.modelcontextprotocol.sdk:mcp`) only supports **SSE mode** (persistent bidirectional SSE connections), which is deprecated. Since HTTP mode is the current standard, this manual implementation is more practical for real-world use.
 
 ## Usage
 
 ### Basic Usage
 
-Run with default local Llama model:
+**Recommended**: Run the JAR directly for best experience (properly hides API keys, no Gradle progress indicators):
 
 ```bash
-gradle run --args="--model llama"
+# Build the JAR (includes all dependencies)
+gradle build
+
+# Run the JAR directly
+java -jar build/libs/mcp-client-1.0.0.jar --model llama
 ```
+
+**Alternative**: Run with Gradle (use `--console=plain` to disable progress indicators):
+
+```bash
+gradle run --console=plain --args="--model llama"
+```
+
+**Note**: 
+- When running with `gradle run`, Gradle shows progress indicators (`<=========---->`) during interactive input
+- Use `--console=plain` to disable them, or run the JAR directly for cleaner output
+- API key input is properly hidden when running the JAR directly (uses `System.console()`)
+- When running through Gradle, the code attempts to hide input using `stty` on Unix/Mac systems
 
 ### Using Cloud AI Models
 
@@ -79,10 +111,23 @@ gradle run --args="--model anthropic --debug"
 This implementation demonstrates MCP integration using standard Java libraries:
 - Uses standard **Java HttpURLConnection** for HTTP requests
 - **Gson 2.11.0** for JSON processing and serialization
+- **Log4j2** for structured logging (replaces System.out.println)
 - Manual MCP JSON-RPC protocol handling
 - **Header-based session management** using `Mcp-Session-Id` header
 - **SSE (Server-Sent Events) response parsing** with multi-event support
 - Built with Gradle for modern Java dependency management
+
+### Logging
+
+This implementation uses **Log4j2** for structured logging:
+- **INFO level**: General informational messages (server status, tool calls, etc.)
+- **DEBUG level**: Detailed debug information (enabled with `--debug` flag)
+- **ERROR level**: Error messages and exceptions
+- **WARN level**: Warning messages
+
+User prompts and interactive messages still use `System.out` for console visibility.
+
+The log4j2 configuration is in `src/main/resources/log4j2.xml` and can be customized as needed.
 
 ### Session Management
 
@@ -112,6 +157,7 @@ This manual HTTP approach:
 - Demonstrates session management explicitly
 - Works with plain Java (no Kotlin required)
 - Easier to debug and troubleshoot
+- **Works with HTTP mode** (current standard) instead of deprecated SSE mode
 
 Compare with the Python FastMCP implementation to see what the library abstracts away!
 
@@ -216,12 +262,6 @@ Ensure your MCP server is running:
 curl http://localhost:8085/health
 ```
 
-### Session ID Issues
-Use `--debug` to see session management in action:
-```bash
-gradle run --args="--list-tools --debug"
-```
-
 ### SSE Parsing Errors
 The implementation now handles:
 - Comment lines (`: ping - timestamp`)
@@ -229,6 +269,15 @@ The implementation now handles:
 - Only captures data from `message` events
 
 If you still see parsing errors, use `--debug` to see raw responses.
+
+### Session ID Issues
+The SDK handles session management automatically. Use `--debug` to see detailed connection information:
+```bash
+gradle run --args="--list-tools --debug"
+```
+
+### SSE Parsing Errors
+The SDK automatically handles SSE parsing. If you encounter issues, use `--debug` to see detailed error information.
 
 ## Key Learnings
 

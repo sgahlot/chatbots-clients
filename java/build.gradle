@@ -3,6 +3,21 @@ plugins {
     id 'application'
 }
 
+// Create a fat JAR for easy execution
+jar {
+    manifest {
+        attributes 'Main-Class': 'com.example.mcpclient.MCPClient'
+    }
+    archiveBaseName = 'mcp-client'
+    archiveVersion = '1.0.0'
+    
+    // Include all dependencies in the JAR
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
 group = 'com.example'
 version = '1.0.0'
 
@@ -18,6 +33,10 @@ java {
 dependencies {
     // JSON processing
     implementation 'com.google.code.gson:gson:2.11.0'
+    
+    // Logging with Log4j2
+    implementation 'org.apache.logging.log4j:log4j-api:2.23.1'
+    implementation 'org.apache.logging.log4j:log4j-core:2.23.1'
 }
 
 application {
@@ -26,4 +45,6 @@ application {
 
 tasks.named('run') {
     standardInput = System.in
+    // Suppress Gradle progress output during interactive sessions
+    // Use --no-daemon or set org.gradle.console=plain to disable progress indicators
 }
